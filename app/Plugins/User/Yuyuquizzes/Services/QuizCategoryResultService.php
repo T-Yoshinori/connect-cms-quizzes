@@ -115,6 +115,7 @@ class QuizCategoryResultService
             ->orderBy('category.display_sequence')
             ->selectRaw('category_group.quiz_attempt_id as attempt_id, category_group.id as group_id, category_group.source_category_group_id, category_group.name as group_name')
             ->selectRaw('category.id as category_id, category.source_category_id, category.name as category_name')
+            ->selectRaw('COUNT(question.id) as question_count')
             ->selectRaw('COALESCE(SUM(question.points), 0) as max_score')
             ->selectRaw('COALESCE(SUM(CASE WHEN answer.grading_status = ? THEN answer.current_score ELSE 0 END), 0) as earned_score', ['graded'])
             ->selectRaw('SUM(CASE WHEN question.scoring_status = ? OR answer.grading_status = ? THEN 1 ELSE 0 END) as pending_count', ['manual_pending', 'manual_pending'])
@@ -149,6 +150,7 @@ class QuizCategoryResultService
                             'name' => $row->category_name,
                             'earned_score' => (float) $row->earned_score,
                             'max_score' => $max,
+                            'question_count' => (int) $row->question_count,
                             'score_rate' => !$pending && $max > 0
                                 ? round(((float) $row->earned_score / $max) * 100, 1)
                                 : null,

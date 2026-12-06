@@ -74,6 +74,9 @@ class QuizCategoryService
                     $category->name = trim((string) $category_data['name']);
                     $category->sequence = max(1, (int) $category_data['sequence']);
                     $category->is_active = !empty($category_data['is_active']);
+                    if (array_key_exists('feedback_rules', $category_data)) {
+                        $category->feedback_rules = QuizResponseEvaluation::parseRules($category_data['feedback_rules']);
+                    }
                     $category->save();
                 }
             }

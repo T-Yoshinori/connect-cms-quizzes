@@ -112,6 +112,13 @@
                                                    required
                                                    class="form-control">
                                         </div>
+                                        <div class="form-group col-12">
+                                            <label>得点別の所見
+                                                <textarea class="form-control" rows="3"
+                                                          name="groups[{{ $group_index }}][categories][{{ $category_index }}][feedback_rules]">{{ old("groups.$group_index.categories.$category_index.feedback_rules", \App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation::rulesText($category->feedback_rules)) }}</textarea>
+                                            </label>
+                                            <small class="form-text text-muted">1行に1件、「下限点: 所見」の形式で入力します。</small>
+                                        </div>
                                         <div class="form-group col-md-2">
                                             <label>表示順</label>
                                             <input type="number"
@@ -206,6 +213,9 @@
         <div class="form-group col-md-6">
             <label>カテゴリー項目</label>
             <input type="text" data-field="category-name" maxlength="255" required class="form-control">
+            <label>得点別の所見
+                <textarea data-field="category-feedback" rows="3" class="form-control" placeholder="5: 基本を理解できています。"></textarea>
+            </label>
         </div>
         <div class="form-group col-md-2">
             <label>表示順</label>
@@ -235,6 +245,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const activeId = 'category-active-' + groupIndex + '-' + categoryIndex;
 
         row.querySelector('[data-field="category-name"]').name = prefix + '[name]';
+        const feedback = row.querySelector('[data-field="category-feedback"]');
+        if (feedback) feedback.name = prefix + '[feedback_rules]';
         row.querySelector('[data-field="category-sequence"]').name = prefix + '[sequence]';
         row.querySelector('[data-field="category-sequence"]').value = categoryIndex + 1;
         row.querySelector('[data-field="category-active"]').name = prefix + '[is_active]';
