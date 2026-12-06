@@ -41,6 +41,7 @@ class QuizAttemptService
         ) {
             $quiz = YuyuQuiz::with([
                 'pages.questions.current_revision.choices',
+                'pages.questions.current_revision.correct_answers',
                 'pages.questions.current_revision.categories',
             ])->lockForUpdate()->findOrFail($quiz_id);
 
@@ -120,10 +121,12 @@ class QuizAttemptService
                 'passing_rate_snapshot' => $quiz->passing_rate,
                 'time_limit_minutes_snapshot' => $quiz->time_limit_minutes,
                 'is_preview' => (bool)$is_preview,
+                'use_response_points' => $quiz->use_response_points ?? false,
             ]);
 
             $max_score = 0;
             $attempt_category_id_map = [];
+            $feedback_categories = [];
 
             if ($quiz->use_category_scoring) {
                 $groups = $quiz->active_category_groups()
@@ -150,6 +153,7 @@ class QuizAttemptService
                                 'created_at' => now(),
                                 'updated_at' => now(),
                             ]);
+                        $feedback_categories[$attempt_category_id_map[(int) $category->id]] = $category->feedback_rules ?? [];
                     }
                 }
             }
@@ -180,19 +184,20 @@ class QuizAttemptService
 
                 foreach ($questions as $question_index => $question) {
                     $revision = $question->current_revision;
+                    $points = QuizResponseEvaluation::maxPoints($revision, (bool) $quiz->use_response_points);
 
                     $attempt_question = YuyuQuizAttemptQuestion::create([
                         'quiz_attempt_page_id' => $attempt_page->id,
                         'quiz_question_id' => $question->id,
                         'question_revision_id' => $revision->id,
                         'display_sequence' => $question_index + 1,
-                        'points' => $revision->points,
+                        'points' => $points,
                         'scoring_status' => $revision->question_type === 'essay'
                             ? 'manual_pending'
                             : 'scored',
                     ]);
 
-                    $max_score += (float)$revision->points;
+                    $max_score += $points;
 
                     if (!empty($attempt_category_id_map)) {
                         foreach ($revision->categories as $category) {
@@ -226,6 +231,12 @@ class QuizAttemptService
             }
 
             $attempt->effective_max_score = $max_score;
+            if ($quiz->show_feedback) {
+                $attempt->feedback_snapshot = [
+                    'overall' => $quiz->feedback_rules ?? [],
+                    'categories' => $feedback_categories,
+                ];
+            }
             $attempt->save();
 
             return $attempt->fresh([

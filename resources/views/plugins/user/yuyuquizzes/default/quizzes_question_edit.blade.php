@@ -24,6 +24,8 @@
                 return [
                     'text' => $choice->label,
                     'is_correct' => $choice->is_correct ? 1 : 0,
+                    'response_points' => $choice->response_points,
+                    'response_feedback' => $choice->response_feedback,
                 ];
             })->values()->all()
             : [
@@ -40,6 +42,8 @@
                     'answer_group' => $answer->answer_group,
                     'answer_text' => $answer->answer_text,
                     'sequence' => $answer->sequence,
+                    'response_points' => $answer->response_points,
+                    'response_feedback' => $answer->response_feedback,
                 ];
             })->values()->all()
             : [
@@ -157,8 +161,11 @@
 
             <div id="choice-options" class="question-option-panel border rounded p-3 mb-4">
                 <h4 class="h6">選択肢</h4>
-                <p class="small text-muted">
+                <p id="choice-correct-help" class="small text-muted">
                     正解欄を選択してください。単一選択では正解は1件、複数選択では1件以上指定します。
+                </p>
+                <p id="choice-weighted-help" class="small text-muted" hidden>
+                    選択肢ごとに点数を入力します。正解欄は正誤で採点する場合に使います。
                 </p>
 
                 <div id="choice-list">
@@ -185,6 +192,16 @@
                                 <button type="button" class="btn btn-sm btn-outline-danger remove-choice">
                                     <i class="fas fa-times"></i>
                                 </button>
+                            </div>
+                            <div class="col-12 response-fields">
+                                <label class="response-points">点数
+                                    <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
+                                           name="choices[{{ $choiceIndex }}][response_points]" value="{{ $choice['response_points'] ?? '' }}">
+                                </label>
+                                <label class="response-feedback">この選択肢の所見
+                                    <textarea class="form-control" rows="2" maxlength="2000"
+                                              name="choices[{{ $choiceIndex }}][response_feedback]">{{ $choice['response_feedback'] ?? '' }}</textarea>
+                                </label>
                             </div>
                         </div>
                     @endforeach
@@ -240,6 +257,16 @@
                                 <button type="button" class="btn btn-sm btn-outline-danger remove-correct-answer">
                                     <i class="fas fa-times"></i>
                                 </button>
+                            </div>
+                            <div class="col-12 response-fields">
+                                <label class="response-points">点数
+                                    <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
+                                           name="correct_answers[{{ $answerIndex }}][response_points]" value="{{ $answer['response_points'] ?? '' }}">
+                                </label>
+                                <label class="response-feedback">この回答候補の所見
+                                    <textarea class="form-control" rows="2" maxlength="2000"
+                                              name="correct_answers[{{ $answerIndex }}][response_feedback]">{{ $answer['response_feedback'] ?? '' }}</textarea>
+                                </label>
                             </div>
                         </div>
                     @endforeach
@@ -470,6 +497,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function updateOptionPanels() {
         const type = typeSelect.value;
+        const weighted = @json((bool) $quiz->use_response_points);
+        const showFeedback = @json((bool) $quiz->show_feedback);
+        const weightedQuestion = weighted && ['single_choice', 'word'].includes(type);
+        const points = questionForm.querySelector('[name="points"]');
+        points.closest('.form-group').hidden = weightedQuestion;
+        document.getElementById('choice-correct-help').hidden = weightedQuestion;
+        document.getElementById('choice-weighted-help').hidden = !weightedQuestion;
+
+        const selectedPanel = type === 'single_choice' ? choiceOptions : wordOptions;
+        questionForm.querySelectorAll('.response-fields').forEach(function (fields) {
+            const eligible = ['single_choice', 'word'].includes(type) && selectedPanel.contains(fields);
+            fields.hidden = !eligible || (!weighted && !showFeedback);
+            fields.querySelector('.response-points').hidden = !weighted;
+            fields.querySelector('.response-feedback').hidden = !showFeedback;
+        });
         choiceOptions.style.display = ['single_choice', 'multiple_choice'].includes(type) ? '' : 'none';
         wordOptions.style.display = ['word', 'multiple_word'].includes(type) ? '' : 'none';
         multipleWordScoringOptions.style.display = type === 'multiple_word' ? '' : 'none';
@@ -486,6 +528,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function normalizeChoiceNames() {
         choiceList.querySelectorAll('.choice-row').forEach(function (row, index) {
+            row.querySelector('.response-points input').name = `choices[${index}][response_points]`;
+            row.querySelector('.response-feedback textarea').name = `choices[${index}][response_feedback]`;
             row.querySelector('.choice-correct').name = `choices[${index}][is_correct]`;
             row.querySelector('input[type="text"]').name = `choices[${index}][text]`;
         });
@@ -493,6 +537,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function normalizeAnswerNames() {
         answerList.querySelectorAll('.correct-answer-row').forEach(function (row, index) {
+            row.querySelector('.response-points input').name = `correct_answers[${index}][response_points]`;
+            row.querySelector('.response-feedback textarea').name = `correct_answers[${index}][response_feedback]`;
             row.querySelector('input[type="number"]').name = `correct_answers[${index}][answer_group]`;
             row.querySelector('input[type="text"]').name = `correct_answers[${index}][answer_text]`;
             const hidden = row.querySelector('input[type="hidden"]');
@@ -532,8 +578,19 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="col-auto">
                 <button type="button" class="btn btn-sm btn-outline-danger remove-choice"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="col-12 response-fields">
+                <label class="response-points">点数
+                    <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
+                           name="choices[${index}][response_points]">
+                </label>
+                <label class="response-feedback">この選択肢の所見
+                    <textarea class="form-control" rows="2" maxlength="2000"
+                              name="choices[${index}][response_feedback]"></textarea>
+                </label>
             </div>`;
         choiceList.appendChild(row);
+        updateOptionPanels();
     });
 
     choiceList.addEventListener('click', function (event) {
@@ -563,6 +620,16 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="col-auto">
                 <button type="button" class="btn btn-sm btn-outline-danger remove-correct-answer"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="col-12 response-fields">
+                <label class="response-points">点数
+                    <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
+                           name="correct_answers[${index}][response_points]">
+                </label>
+                <label class="response-feedback">この回答候補の所見
+                    <textarea class="form-control" rows="2" maxlength="2000"
+                              name="correct_answers[${index}][response_feedback]"></textarea>
+                </label>
             </div>`;
         answerList.appendChild(row);
         updateOptionPanels();

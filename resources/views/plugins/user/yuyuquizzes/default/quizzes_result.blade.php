@@ -19,6 +19,17 @@
             </div>
         @endif
 
+        @if (!empty($feedback))
+            <section class="mb-3">
+                <h3 class="h5">結果の所見</h3>
+                <p>
+                    @foreach ($feedback as $part)
+                        @if ($part['label'] !== null)<strong>{{ $part['label'] }}</strong>については、@endif{{ $part['text'] }}
+                    @endforeach
+                </p>
+            </section>
+        @endif
+
         @if ($attempt->quiz->show_score)
             @if ($is_grading_pending)
                 <p class="h5">得点：採点待ち</p>
