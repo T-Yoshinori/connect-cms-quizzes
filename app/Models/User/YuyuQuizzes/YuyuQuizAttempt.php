@@ -13,6 +13,8 @@ class YuyuQuizAttempt extends Model
     protected $guarded = ['id'];
 
     protected $casts = [
+        'feedback_snapshot' => 'array',
+        'use_response_points' => 'boolean',
         'attempt_no' => 'integer',
         'started_at' => 'datetime',
         'reviewed_at' => 'datetime',

@@ -1,6 +1,6 @@
 # 小テスト専用マイグレーション
 
-CMS設置先で、配置済みの23ファイルだけを対象に実行します。
+CMS設置先で、配置済みの24ファイルだけを対象に実行します。
 
 ```sh
 php artisan migrate \
@@ -26,5 +26,6 @@ php artisan migrate \
   --path=database/migrations/2026_08_15_000001_add_use_category_scoring_to_quizzes_table.php \
   --path=database/migrations/2026_08_15_000002_create_quiz_category_tables.php \
   --path=database/migrations/2026_08_15_000003_create_quiz_attempt_category_snapshot_tables.php \
-  --path=database/migrations/2026_09_27_000001_add_handwriting_answers.php
+  --path=database/migrations/2026_09_27_000001_add_handwriting_answers.php \
+  --path=database/migrations/2026_12_06_000001_add_response_evaluation_to_yuyu_quizzes.php
 ```

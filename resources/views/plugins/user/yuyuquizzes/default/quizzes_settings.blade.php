@@ -23,6 +23,19 @@
           method="POST">
 
         {{ csrf_field() }}
+        <fieldset class="border rounded p-3 mb-3">
+            <legend class="h5 w-auto px-2">採点と所見</legend>
+            <label for="use-response-points">採点方法</label>
+            <select class="form-control" id="use-response-points" name="use_response_points">
+                <option value="0" @if (!old('use_response_points', $quiz->use_response_points)) selected @endif>正誤で採点する</option>
+                <option value="1" @if (old('use_response_points', $quiz->use_response_points)) selected @endif>回答ごとに点数を設定する</option>
+            </select>
+            <small class="form-text text-muted mb-3">単一選択と単語入力が対象です。点数を設定していない既存の設問は、問題編集で配点するまで従来の方式で採点します。</small>
+            <label for="overall-feedback-rules">全体の所見</label>
+            <textarea class="form-control" id="overall-feedback-rules" name="feedback_rules" rows="4" aria-describedby="overall-feedback-help">{{ old('feedback_rules', \App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation::rulesText($quiz->feedback_rules)) }}</textarea>
+            <small id="overall-feedback-help" class="form-text text-muted">結果表示で「結果に所見を表示する」を選んでください。1行に1件、下限点と文章を入力します。例「5: 基本を理解できています。」</small>
+        </fieldset>
+
 
         <input type="hidden" name="form_mode" value="settings">
 
@@ -523,6 +536,7 @@
 
                         @php
                             $result_items = [
+                                'show_feedback' => '結果に所見を表示する',
                                 'show_score' => '得点',
                                 'show_pass_status' => '合否',
                                 'show_question_result' => '問題ごとの正誤',
