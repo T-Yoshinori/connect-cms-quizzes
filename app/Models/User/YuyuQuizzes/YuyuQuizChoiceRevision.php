@@ -10,6 +10,7 @@ class YuyuQuizChoiceRevision extends Model
     protected $guarded = ['id'];
 
     protected $casts = [
+        'response_points' => 'decimal:2',
         'sequence' => 'integer',
         'is_correct' => 'boolean',
     ];

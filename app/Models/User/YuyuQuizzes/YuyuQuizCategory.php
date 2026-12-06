@@ -18,6 +18,7 @@ class YuyuQuizCategory extends Model
     ];
 
     protected $casts = [
+        'feedback_rules' => 'array',
         'quiz_category_group_id' => 'integer',
         'sequence' => 'integer',
         'is_active' => 'boolean',
