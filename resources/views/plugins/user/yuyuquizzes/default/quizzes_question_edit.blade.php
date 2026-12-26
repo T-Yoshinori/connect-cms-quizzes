@@ -198,8 +198,8 @@
                                     <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
                                            name="choices[{{ $choiceIndex }}][response_points]" value="{{ $choice['response_points'] ?? '' }}">
                                 </label>
-                                <label class="response-feedback">この選択肢の所見
-                                    <textarea class="form-control" rows="2" maxlength="2000"
+                                <label class="response-feedback w-100 mt-2">この選択肢の所見
+                                    <textarea class="form-control" rows="4" maxlength="2000"
                                               name="choices[{{ $choiceIndex }}][response_feedback]">{{ $choice['response_feedback'] ?? '' }}</textarea>
                                 </label>
                             </div>
@@ -263,8 +263,8 @@
                                     <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
                                            name="correct_answers[{{ $answerIndex }}][response_points]" value="{{ $answer['response_points'] ?? '' }}">
                                 </label>
-                                <label class="response-feedback">この回答候補の所見
-                                    <textarea class="form-control" rows="2" maxlength="2000"
+                                <label class="response-feedback w-100 mt-2">この回答候補の所見
+                                    <textarea class="form-control" rows="4" maxlength="2000"
                                               name="correct_answers[{{ $answerIndex }}][response_feedback]">{{ $answer['response_feedback'] ?? '' }}</textarea>
                                 </label>
                             </div>
@@ -584,8 +584,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
                            name="choices[${index}][response_points]">
                 </label>
-                <label class="response-feedback">この選択肢の所見
-                    <textarea class="form-control" rows="2" maxlength="2000"
+                <label class="response-feedback w-100 mt-2">この選択肢の所見
+                    <textarea class="form-control" rows="4" maxlength="2000"
                               name="choices[${index}][response_feedback]"></textarea>
                 </label>
             </div>`;
@@ -626,8 +626,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <input class="form-control form-control-sm" type="number" min="0" max="999999.99" step="0.01"
                            name="correct_answers[${index}][response_points]">
                 </label>
-                <label class="response-feedback">この回答候補の所見
-                    <textarea class="form-control" rows="2" maxlength="2000"
+                <label class="response-feedback w-100 mt-2">この回答候補の所見
+                    <textarea class="form-control" rows="4" maxlength="2000"
                               name="correct_answers[${index}][response_feedback]"></textarea>
                 </label>
             </div>`;

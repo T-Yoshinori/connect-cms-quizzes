@@ -112,13 +112,6 @@
                                                    required
                                                    class="form-control">
                                         </div>
-                                        <div class="form-group col-12">
-                                            <label>得点別の所見
-                                                <textarea class="form-control" rows="3"
-                                                          name="groups[{{ $group_index }}][categories][{{ $category_index }}][feedback_rules]">{{ old("groups.$group_index.categories.$category_index.feedback_rules", \App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation::rulesText($category->feedback_rules)) }}</textarea>
-                                            </label>
-                                            <small class="form-text text-muted">1行に1件、「下限点: 所見」の形式で入力します。</small>
-                                        </div>
                                         <div class="form-group col-md-2">
                                             <label>表示順</label>
                                             <input type="number"
@@ -141,6 +134,13 @@
                                                     使用する
                                                 </label>
                                             </div>
+                                        </div>
+                                        <div class="form-group col-12">
+                                            <label class="w-100">このカテゴリーの得点別所見
+                                                <textarea class="form-control" rows="5"
+                                                          name="groups[{{ $group_index }}][categories][{{ $category_index }}][feedback_rules]">{{ old("groups.$group_index.categories.$category_index.feedback_rules", \App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation::rulesText($category->feedback_rules)) }}</textarea>
+                                            </label>
+                                            <small class="form-text text-muted">1行に1件、「下限点: 所見」の形式で入力します。</small>
                                         </div>
                                     </div>
                                 @endforeach
@@ -213,9 +213,6 @@
         <div class="form-group col-md-6">
             <label>カテゴリー項目</label>
             <input type="text" data-field="category-name" maxlength="255" required class="form-control">
-            <label>得点別の所見
-                <textarea data-field="category-feedback" rows="3" class="form-control" placeholder="5: 基本を理解できています。"></textarea>
-            </label>
         </div>
         <div class="form-group col-md-2">
             <label>表示順</label>
@@ -226,6 +223,11 @@
                 <input type="checkbox" data-field="category-active" value="1" checked class="custom-control-input">
                 <label data-field="category-active-label" class="custom-control-label">使用する</label>
             </div>
+        </div>
+        <div class="form-group col-12">
+            <label class="w-100">このカテゴリーの得点別所見
+                <textarea data-field="category-feedback" rows="5" class="form-control" placeholder="5: 基本を理解できています。"></textarea>
+            </label>
         </div>
     </div>
 </template>
