@@ -522,7 +522,7 @@
                         結果に表示する内容
                     </label>
 
-                    <div class="{{ $frame->getSettingInputClass(true) }}" style="display: block;">
+                    <div class="{{ $frame->getSettingInputClass() }}">
 
                         @php
                             $result_items = [
