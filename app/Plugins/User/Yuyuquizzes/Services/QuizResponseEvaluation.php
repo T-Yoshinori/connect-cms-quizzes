@@ -10,6 +10,7 @@ class QuizResponseEvaluation
             case 'single_choice':
                 return $revision->choices;
             case 'word':
+            case 'multiple_word':
                 return $revision->correct_answers;
             default:
                 return collect();
@@ -27,9 +28,56 @@ class QuizResponseEvaluation
 
     public static function maxPoints($revision, bool $use_response_points): float
     {
-        return $use_response_points && self::hasPoints($revision)
-            ? (float) self::responses($revision)->max('response_points')
-            : (float) $revision->points;
+        if (!$use_response_points || !self::hasPoints($revision)) {
+            return (float) $revision->points;
+        }
+
+        $responses = self::responses($revision);
+        if ($revision->question_type === 'multiple_word') {
+            return round($responses->groupBy('answer_group')->sum(
+                fn ($group) => (float) $group->max('response_points')
+            ), 2);
+        }
+
+        return (float) $responses->max('response_points');
+    }
+
+
+    /**
+     * 順序自由では、入力欄順に未使用グループの最高点を選ぶ。
+     * 同点は回答欄番号の昇順を優先する。
+     */
+    public static function matchMultipleWord($revision, array $inputs): array
+    {
+        $groups = $revision->correct_answers->groupBy('answer_group')->sortKeys()->values()->all();
+        $options = $revision->normalization_options;
+        $matches = [];
+
+        foreach (array_slice($inputs, 0, count($groups)) as $index => $input) {
+            $text = self::normalizeText($input, $options);
+            if ($text === '') {
+                continue;
+            }
+
+            $candidateGroups = $revision->answer_order_fixed ? array_intersect_key($groups, [$index => true]) : $groups;
+            $best = null;
+            $bestGroup = null;
+            foreach ($candidateGroups as $groupIndex => $responses) {
+                foreach ($responses as $response) {
+                    if (self::normalizeText($response->answer_text, $options) === $text
+                        && ($best === null || (float) $response->response_points > (float) $best->response_points)) {
+                        $best = $response;
+                        $bestGroup = $groupIndex;
+                    }
+                }
+            }
+            if ($best !== null) {
+                $matches[] = $best;
+                unset($groups[$bestGroup]);
+            }
+        }
+
+        return $matches;
     }
 
     public static function parseRules(?string $input): array
@@ -111,12 +159,18 @@ class QuizResponseEvaluation
         $submission = app(QuizSubmissionService::class);
         foreach ($attempt->attempt_pages as $page) {
             foreach ($page->attempt_questions as $question) {
-                $response = $submission->matchedResponse($question, $question->answer);
-                $text = $response->response_feedback ?? '';
-                if (trim($text) !== '') {
+                $responses = $submission->matchedResponses($question, $question->answer, (bool) $attempt->use_response_points);
+                $texts = [];
+                foreach ($responses as $response) {
+                    $text = trim($response->response_feedback ?? '');
+                    if ($text !== '') {
+                        $texts[] = $text;
+                    }
+                }
+                if ($texts !== []) {
                     $parts[] = [
                         'label' => sprintf('ページ%dの設問%d', $page->display_sequence, $question->display_sequence),
-                        'text' => $text,
+                        'text' => implode(' ', $texts),
                     ];
                 }
             }

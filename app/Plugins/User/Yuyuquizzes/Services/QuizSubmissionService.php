@@ -178,10 +178,10 @@ class QuizSubmissionService
         $answer_data = $answer->answer_data ?: [];
 
         if ($use_response_points && QuizResponseEvaluation::hasPoints($revision)) {
-            $response = $this->matchedResponse($attempt_question, $answer);
+            $responses = $this->matchedResponses($attempt_question, $answer, $use_response_points);
 
             return [
-                'score' => $response->response_points ?? 0,
+                'score' => round(array_sum(array_map(fn ($response) => (float) $response->response_points, $responses)), 2),
                 'correctness' => 'not_applicable',
                 'reason' => null,
             ];
@@ -221,6 +221,22 @@ class QuizSubmissionService
                     'reason' => '自動採点対象外の問題形式です。',
                 ];
         }
+    }
+
+    public function matchedResponses(YuyuQuizAttemptQuestion $question, ?YuyuQuizAnswer $answer, bool $use_response_points): array
+    {
+        $revision = $question->question_revision;
+        if ($revision->question_type === 'multiple_word') {
+            if (!$answer || !$answer->answered_at || !$use_response_points || !QuizResponseEvaluation::hasPoints($revision)) {
+                return [];
+            }
+
+            return QuizResponseEvaluation::matchMultipleWord($revision, $this->extractTexts($answer->answer_data ?: []));
+        }
+
+        $response = $this->matchedResponse($question, $answer);
+
+        return $response === null ? [] : [$response];
     }
 
     public function matchedResponse(YuyuQuizAttemptQuestion $question, ?YuyuQuizAnswer $answer)
