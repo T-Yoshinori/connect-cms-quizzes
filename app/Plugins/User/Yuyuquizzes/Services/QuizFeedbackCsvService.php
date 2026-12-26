@@ -129,6 +129,7 @@ class QuizFeedbackCsvService
                     $targets[$id] = [
                         'question' => $question, 'response' => $response,
                         'label' => $page->title . ' / 設問' . $question->sequence . ' ' . $questionText
+                            . ($revision->question_type === 'multiple_word' ? ' / 回答欄' . $response->answer_group : '')
                             . ' / ' . ($choice ? $response->label : $response->answer_text),
                         'points' => $response->response_points ?? '',
                         'values' => ['' => $response->response_feedback ?? ''],
@@ -225,7 +226,7 @@ class QuizFeedbackCsvService
                 continue;
             }
             $revision = $target['question']->current_revision;
-            if ($revision->question_type !== 'word' || isset($checked[$revision->id])) {
+            if (!in_array($revision->question_type, ['word', 'multiple_word'], true) || isset($checked[$revision->id])) {
                 continue;
             }
             $checked[$revision->id] = true;
@@ -237,10 +238,11 @@ class QuizFeedbackCsvService
                     ? ($updates[$responseId][''] ?? '')
                     : ($response->response_feedback ?? '');
                 $definition = [$response->response_points, $feedback];
-                if (isset($definitions[$text]) && $definitions[$text] !== $definition) {
+                $group = $revision->question_type === 'multiple_word' ? $response->answer_group : 1;
+                if (isset($definitions[$group][$text]) && $definitions[$group][$text] !== $definition) {
                     $this->fail($target['label'] . 'と同じ文字列に照合される短答候補は、配点と所見をそろえてください。');
                 }
-                $definitions[$text] = $definition;
+                $definitions[$group][$text] = $definition;
             }
         }
     }
