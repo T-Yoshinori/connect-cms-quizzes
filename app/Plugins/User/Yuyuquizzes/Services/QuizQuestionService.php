@@ -321,7 +321,7 @@ class QuizQuestionService
                 'points' => '回答ごとの点数を入力してください。0点の場合は0を入力してください。',
             ]);
         }
-        if ($revision->question_type !== 'word') {
+        if (!in_array($revision->question_type, ['word', 'multiple_word'], true)) {
             return;
         }
 
@@ -329,12 +329,13 @@ class QuizQuestionService
         foreach ($responses as $response) {
             $text = QuizResponseEvaluation::normalizeText($response->answer_text, $revision->normalization_options);
             $definition = [$response->response_points, $response->response_feedback];
-            if (isset($seen[$text]) && $seen[$text] !== $definition) {
+            $group = $revision->question_type === 'multiple_word' ? $response->answer_group : 1;
+            if (isset($seen[$group][$text]) && $seen[$group][$text] !== $definition) {
                 throw ValidationException::withMessages([
                     'correct_answers' => '照合結果が同じ回答候補には、同じ点数と所見を設定してください。',
                 ]);
             }
-            $seen[$text] = $definition;
+            $seen[$group][$text] = $definition;
         }
     }
 

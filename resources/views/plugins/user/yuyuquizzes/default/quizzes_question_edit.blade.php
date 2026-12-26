@@ -228,6 +228,10 @@
 
             <div id="word-options" class="question-option-panel border rounded p-3 mb-4">
                 <h4 class="h6">正解候補</h4>
+                <p id="multiple-word-response-help" class="small text-muted" hidden>
+                    順序自由では入力欄の順に、未使用の回答欄グループから一致する最高点の候補を採用します。
+                    同じ候補が複数のグループにある場合は、入力順で得点が変わることがあります。
+                </p>
                 <p class="small text-muted">
                     表記違いを正解とする場合は、正解候補を追加します。複数単語入力では回答欄番号を指定します。
                 </p>
@@ -499,7 +503,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const type = typeSelect.value;
         const weighted = @json((bool) $quiz->use_response_points);
         const showFeedback = @json((bool) $quiz->show_feedback);
-        const weightedQuestion = weighted && ['single_choice', 'word'].includes(type);
+        const responsePointsEligible = ['single_choice', 'word', 'multiple_word'].includes(type);
+        const weightedQuestion = weighted && responsePointsEligible;
+        document.getElementById('multiple-word-response-help').hidden = !weightedQuestion || type !== 'multiple_word';
         const points = questionForm.querySelector('[name="points"]');
         points.closest('.form-group').hidden = weightedQuestion;
         document.getElementById('choice-correct-help').hidden = weightedQuestion;
@@ -507,7 +513,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const selectedPanel = type === 'single_choice' ? choiceOptions : wordOptions;
         questionForm.querySelectorAll('.response-fields').forEach(function (fields) {
-            const eligible = ['single_choice', 'word'].includes(type) && selectedPanel.contains(fields);
+            const eligible = responsePointsEligible && selectedPanel.contains(fields)
+                && (type !== 'multiple_word' || weighted);
             fields.hidden = !eligible || (!weighted && !showFeedback);
             fields.querySelector('.response-points').hidden = !weighted;
             fields.querySelector('.response-feedback').hidden = !showFeedback;
