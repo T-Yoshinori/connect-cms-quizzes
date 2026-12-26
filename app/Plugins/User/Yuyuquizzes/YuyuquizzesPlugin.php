@@ -28,6 +28,7 @@ use App\Plugins\User\Yuyuquizzes\Services\QuizCategoryService;
 use App\Plugins\User\Yuyuquizzes\Services\QuizCategoryResultService;
 use App\Plugins\User\Yuyuquizzes\Services\QuizHandwritingService;
 use App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation;
+use App\Plugins\User\Yuyuquizzes\Services\QuizFeedbackCsvService;
 
 /**
  * 小テストプラグイン
@@ -61,6 +62,8 @@ class YuyuquizzesPlugin extends UserPluginBase
                 'createQuiz',
                 'editQuizSettings',
                 'manageCategories',
+                'feedbackCsv',
+                'downloadFeedbackCsv',
                 'editView',
                 'editBucketsRoles',
                 'editBucketsMails',
@@ -89,6 +92,8 @@ class YuyuquizzesPlugin extends UserPluginBase
                 'copyQuizForFrame',
                 'saveQuizSettings',
                 'saveCategories',
+                'previewFeedbackCsv',
+                'saveFeedbackCsv',
                 'saveView',
                 'saveBucketsRoles',
                 'saveBucketsMails',
@@ -119,6 +124,10 @@ class YuyuquizzesPlugin extends UserPluginBase
             'copyQuizForFrame' => ['role_article_admin'],
             'editQuizSettings' => ['role_article_admin'],
             'manageCategories' => ['role_article_admin'],
+            'feedbackCsv' => ['role_article_admin'],
+            'downloadFeedbackCsv' => ['role_article_admin'],
+            'previewFeedbackCsv' => ['role_article_admin'],
+            'saveFeedbackCsv' => ['role_article_admin'],
             'saveQuizSettings' => ['role_article_admin'],
             'saveCategories' => ['role_article_admin'],
             'editView' => ['role_article_admin'],
@@ -1163,6 +1172,59 @@ class YuyuquizzesPlugin extends UserPluginBase
             'quiz_id' => $quiz_id,
             'quiz' => $quiz,
         ]);
+    }
+
+
+
+    public function feedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+        $pending = $request->session()->get("quiz_feedback_csv.{$frame_id}.{$quiz_id}");
+
+        return $this->view('quizzes_feedback_csv', [
+            'quiz' => YuyuQuiz::findOrFail($quiz_id),
+            'preview' => $pending['changes'] ?? null,
+            'preview_token' => $pending['token'] ?? null,
+        ]);
+    }
+
+    public function downloadFeedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+
+        return app(QuizFeedbackCsvService::class)->download((int) $quiz_id);
+    }
+
+    public function previewFeedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+        $key = "quiz_feedback_csv.{$frame_id}.{$quiz_id}";
+        $request->session()->forget($key);
+        $request->validate(['feedback_csv' => 'required|file|max:2048']);
+        $service = app(QuizFeedbackCsvService::class);
+        $rows = $service->read($request->file('feedback_csv')->getPathname());
+        $request->session()->put($key, [
+            'token' => (string) \Illuminate\Support\Str::uuid(),
+            'rows' => $rows,
+            'changes' => $service->preview((int) $quiz_id, $rows),
+        ]);
+        $request->merge(['redirect_path' => url("/plugin/yuyuquizzes/feedbackCsv/{$page_id}/{$frame_id}/{$quiz_id}")]);
+    }
+
+    public function saveFeedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+        $key = "quiz_feedback_csv.{$frame_id}.{$quiz_id}";
+        $pending = $request->session()->get($key);
+        if (!$pending || $request->input('preview_token') !== $pending['token']) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'feedback_csv' => '保存するCSVを選び、もう一度取り込み内容を確認してください。',
+            ]);
+        }
+        $count = app(QuizFeedbackCsvService::class)->save((int) $quiz_id, $pending['rows'], Auth::id());
+        $request->session()->forget($key);
+        $request->session()->flash('quiz_feedback_saved', "{$count}件の所見を反映しました。");
+        $request->merge(['redirect_path' => url("/plugin/yuyuquizzes/feedbackCsv/{$page_id}/{$frame_id}/{$quiz_id}")]);
     }
 
 
