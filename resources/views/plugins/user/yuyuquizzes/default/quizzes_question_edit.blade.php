@@ -229,8 +229,8 @@
             <div id="word-options" class="question-option-panel border rounded p-3 mb-4">
                 <h4 class="h6">正解候補</h4>
                 <p id="multiple-word-response-help" class="small text-muted" hidden>
-                    順序自由では入力欄の順に、未使用の回答欄グループから一致する最高点の候補を採用します。
-                    同じ候補が複数のグループにある場合は、入力順で得点が変わることがあります。
+                    順序自由では、回答全体で合計点が最大になる組み合わせを採用します。
+                    同じ回答の組み合わせなら、入力順を変えても得点と所見は同じです。
                 </p>
                 <p class="small text-muted">
                     表記違いを正解とする場合は、正解候補を追加します。複数単語入力では回答欄番号を指定します。
