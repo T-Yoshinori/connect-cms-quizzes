@@ -89,7 +89,7 @@ class QuizSubmissionService
                     continue;
                 }
 
-                $grade = $this->scoreAutomatically($attempt_question, $answer);
+                $grade = $this->scoreAutomatically($attempt_question, $answer, $attempt->use_response_points);
                 $this->storeGrade(
                     $answer,
                     $grade['score'],
@@ -171,10 +171,21 @@ class QuizSubmissionService
 
     private function scoreAutomatically(
         YuyuQuizAttemptQuestion $attempt_question,
-        YuyuQuizAnswer $answer
+        YuyuQuizAnswer $answer,
+        bool $use_response_points
     ) {
         $revision = $attempt_question->question_revision;
         $answer_data = $answer->answer_data ?: [];
+
+        if ($use_response_points && QuizResponseEvaluation::hasPoints($revision)) {
+            $response = $this->matchedResponse($attempt_question, $answer);
+
+            return [
+                'score' => $response->response_points ?? 0,
+                'correctness' => 'not_applicable',
+                'reason' => null,
+            ];
+        }
 
         if (empty($answer->answered_at) || empty($answer_data)) {
             return [
@@ -210,6 +221,33 @@ class QuizSubmissionService
                     'reason' => '自動採点対象外の問題形式です。',
                 ];
         }
+    }
+
+    public function matchedResponse(YuyuQuizAttemptQuestion $question, ?YuyuQuizAnswer $answer)
+    {
+        if (!$answer || !$answer->answered_at) {
+            return null;
+        }
+
+        $revision = $question->question_revision;
+        $responses = QuizResponseEvaluation::responses($revision);
+        $data = $answer->answer_data ?: [];
+
+        if ($revision->question_type === 'single_choice') {
+            $ids = $this->extractChoiceIds($question, $data);
+
+            return count($ids) === 1 ? $responses->firstWhere('id', $ids[0]) : null;
+        }
+        if ($revision->question_type === 'word') {
+            $options = $revision->normalization_options;
+            $text = QuizResponseEvaluation::normalizeText($this->extractText($data), $options);
+
+            return $text === '' ? null : $responses->first(
+                fn ($response) => QuizResponseEvaluation::normalizeText($response->answer_text, $options) === $text
+            );
+        }
+
+        return null;
     }
 
     private function scoreSingleChoice(
@@ -269,7 +307,7 @@ class QuizSubmissionService
     private function scoreWord($revision, array $answer_data)
     {
         $input = $this->extractText($answer_data);
-        $normalized_input = $this->normalizeText(
+        $normalized_input = QuizResponseEvaluation::normalizeText(
             $input,
             $revision->normalization_options
         );
@@ -277,7 +315,7 @@ class QuizSubmissionService
         $accepted = $revision->correct_answers
             ->pluck('answer_text')
             ->map(function ($text) use ($revision) {
-                return $this->normalizeText(
+                return QuizResponseEvaluation::normalizeText(
                     $text,
                     $revision->normalization_options
                 );
@@ -313,7 +351,7 @@ class QuizSubmissionService
             return $answers
                 ->pluck('answer_text')
                 ->map(function ($text) use ($revision) {
-                    return $this->normalizeText(
+                    return QuizResponseEvaluation::normalizeText(
                         $text,
                         $revision->normalization_options
                     );
@@ -324,7 +362,7 @@ class QuizSubmissionService
         })->all();
 
         $normalized_inputs = array_map(function ($text) use ($revision) {
-            return $this->normalizeText(
+            return QuizResponseEvaluation::normalizeText(
                 $text,
                 $revision->normalization_options
             );
@@ -524,34 +562,6 @@ class QuizSubmissionService
         }
 
         return [];
-    }
-
-    private function normalizeText($text, $options)
-    {
-        $options = is_array($options) ? $options : [];
-        $text = (string)$text;
-
-        if (!array_key_exists('trim', $options) || !empty($options['trim'])) {
-            $text = trim($text);
-        }
-
-        if (!empty($options['normalize_width']) && function_exists('mb_convert_kana')) {
-            $text = mb_convert_kana($text, 'asKV', 'UTF-8');
-        }
-
-        if (!empty($options['collapse_spaces'])) {
-            $text = preg_replace('/[\s　]+/u', ' ', $text);
-        }
-
-        if (!empty($options['ignore_spaces'])) {
-            $text = preg_replace('/[\s　]+/u', '', $text);
-        }
-
-        if (!empty($options['ignore_case']) && function_exists('mb_strtolower')) {
-            $text = mb_strtolower($text, 'UTF-8');
-        }
-
-        return $text;
     }
 
     private function storeGrade(

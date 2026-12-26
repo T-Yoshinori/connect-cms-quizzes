@@ -83,19 +83,17 @@ class QuizService
      */
     public function recalculatePerfectScore($quiz_id)
     {
-        $score = YuyuQuizQuestion::query()
-            ->join('yuyu_quiz_pages', 'yuyu_quiz_pages.id', '=', 'yuyu_quiz_questions.quiz_page_id')
-            ->join(
-                'yuyu_quiz_question_revisions',
-                'yuyu_quiz_question_revisions.id',
-                '=',
-                'yuyu_quiz_questions.current_revision_id'
-            )
-            ->where('yuyu_quiz_pages.quiz_id', $quiz_id)
-            ->whereNull('yuyu_quiz_pages.deleted_at')
-            ->whereNull('yuyu_quiz_questions.deleted_at')
-            ->where('yuyu_quiz_questions.status', 'active')
-            ->sum('yuyu_quiz_question_revisions.points');
+        $quiz = YuyuQuiz::with([
+            'pages.questions.current_revision.choices',
+            'pages.questions.current_revision.correct_answers',
+        ])->findOrFail($quiz_id);
+        $score = $quiz->pages->flatMap->questions
+            ->where('status', 'active')
+            ->filter(fn ($question) => $question->current_revision !== null)
+            ->sum(fn ($question) => QuizResponseEvaluation::maxPoints(
+                $question->current_revision,
+                (bool) $quiz->use_response_points
+            ));
 
         YuyuQuiz::whereKey($quiz_id)->update([
             'perfect_score' => $score ?: 0,

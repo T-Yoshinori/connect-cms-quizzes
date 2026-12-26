@@ -27,6 +27,8 @@ use App\Plugins\User\Yuyuquizzes\Services\QuizAnalysisCsvService;
 use App\Plugins\User\Yuyuquizzes\Services\QuizCategoryService;
 use App\Plugins\User\Yuyuquizzes\Services\QuizCategoryResultService;
 use App\Plugins\User\Yuyuquizzes\Services\QuizHandwritingService;
+use App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation;
+use App\Plugins\User\Yuyuquizzes\Services\QuizFeedbackCsvService;
 
 /**
  * 小テストプラグイン
@@ -66,6 +68,8 @@ class YuyuquizzesPlugin extends UserPluginBase
                 'createQuiz',
                 'editQuizSettings',
                 'manageCategories',
+                'feedbackCsv',
+                'downloadFeedbackCsv',
                 'editView',
                 'editBucketsRoles',
                 'editBucketsMails',
@@ -94,6 +98,8 @@ class YuyuquizzesPlugin extends UserPluginBase
                 'copyQuizForFrame',
                 'saveQuizSettings',
                 'saveCategories',
+                'previewFeedbackCsv',
+                'saveFeedbackCsv',
                 'saveView',
                 'saveBucketsRoles',
                 'saveBucketsMails',
@@ -124,6 +130,10 @@ class YuyuquizzesPlugin extends UserPluginBase
             'copyQuizForFrame' => ['role_article_admin'],
             'editQuizSettings' => ['role_article_admin'],
             'manageCategories' => ['role_article_admin'],
+            'feedbackCsv' => ['role_article_admin'],
+            'downloadFeedbackCsv' => ['role_article_admin'],
+            'previewFeedbackCsv' => ['role_article_admin'],
+            'saveFeedbackCsv' => ['role_article_admin'],
             'saveQuizSettings' => ['role_article_admin'],
             'saveCategories' => ['role_article_admin'],
             'editView' => ['role_article_admin'],
@@ -474,10 +484,14 @@ class YuyuquizzesPlugin extends UserPluginBase
             'sequence' => ['nullable', 'integer', 'min:0'],
             'choices' => ['nullable', 'array'],
             'choices.*.text' => ['nullable', 'string'],
+            'choices.*.response_points' => ['nullable', 'regex:/^\d{1,6}(?:\.\d{1,2})?$/D'],
+            'choices.*.response_feedback' => ['nullable', 'string', 'max:2000'],
             'choices.*.is_correct' => ['nullable', 'boolean'],
             'correct_answers' => ['nullable', 'array'],
             'correct_answers.*.answer_group' => ['nullable', 'integer', 'min:1'],
             'correct_answers.*.answer_text' => ['nullable', 'string'],
+            'correct_answers.*.response_points' => ['nullable', 'regex:/^\d{1,6}(?:\.\d{1,2})?$/D'],
+            'correct_answers.*.response_feedback' => ['nullable', 'string', 'max:2000'],
             'correct_answers.*.sequence' => ['nullable', 'integer', 'min:1'],
             'category_assignment_present' => ['nullable', 'boolean'],
             'category_ids' => ['nullable', 'array'],
@@ -567,12 +581,12 @@ class YuyuquizzesPlugin extends UserPluginBase
                 ->count();
         });
 
-        $total_points = $quiz->pages->sum(function ($quiz_page) {
+        $total_points = $quiz->pages->sum(function ($quiz_page) use ($quiz) {
             return $quiz_page->questions
                 ->where('status', 'active')
-                ->sum(function ($question) {
+                ->sum(function ($question) use ($quiz) {
                     return !empty($question->current_revision)
-                        ? (float)$question->current_revision->points
+                        ? QuizResponseEvaluation::maxPoints($question->current_revision, (bool) $quiz->use_response_points)
                         : 0;
                 });
         });
@@ -825,6 +839,7 @@ class YuyuquizzesPlugin extends UserPluginBase
             'attempt' => $attempt,
             'statistics' => $statistics,
             'category_results' => $category_results,
+            'feedback' => QuizResponseEvaluation::forAttempt($attempt, $category_results),
         ]);
     }
 
@@ -1166,6 +1181,59 @@ class YuyuquizzesPlugin extends UserPluginBase
     }
 
 
+
+    public function feedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+        $pending = $request->session()->get("quiz_feedback_csv.{$frame_id}.{$quiz_id}");
+
+        return $this->view('quizzes_feedback_csv', [
+            'quiz' => YuyuQuiz::findOrFail($quiz_id),
+            'preview' => $pending['changes'] ?? null,
+            'preview_token' => $pending['token'] ?? null,
+        ]);
+    }
+
+    public function downloadFeedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+
+        return app(QuizFeedbackCsvService::class)->download((int) $quiz_id);
+    }
+
+    public function previewFeedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+        $key = "quiz_feedback_csv.{$frame_id}.{$quiz_id}";
+        $request->session()->forget($key);
+        $request->validate(['feedback_csv' => 'required|file|max:2048']);
+        $service = app(QuizFeedbackCsvService::class);
+        $rows = $service->read($request->file('feedback_csv')->getPathname());
+        $request->session()->put($key, [
+            'token' => (string) \Illuminate\Support\Str::uuid(),
+            'rows' => $rows,
+            'changes' => $service->preview((int) $quiz_id, $rows),
+        ]);
+        $request->merge(['redirect_path' => url("/plugin/yuyuquizzes/feedbackCsv/{$page_id}/{$frame_id}/{$quiz_id}")]);
+    }
+
+    public function saveFeedbackCsv($request, $page_id, $frame_id, $quiz_id)
+    {
+        $this->ensureFrameQuiz($frame_id, $quiz_id);
+        $key = "quiz_feedback_csv.{$frame_id}.{$quiz_id}";
+        $pending = $request->session()->get($key);
+        if (!$pending || $request->input('preview_token') !== $pending['token']) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'feedback_csv' => '保存するCSVを選び、もう一度取り込み内容を確認してください。',
+            ]);
+        }
+        $count = app(QuizFeedbackCsvService::class)->save((int) $quiz_id, $pending['rows'], Auth::id());
+        $request->session()->forget($key);
+        $request->session()->flash('quiz_feedback_saved', "{$count}件の所見を反映しました。");
+        $request->merge(['redirect_path' => url("/plugin/yuyuquizzes/feedbackCsv/{$page_id}/{$frame_id}/{$quiz_id}")]);
+    }
+
+
     /**
      * カテゴリー管理画面
      */
@@ -1209,6 +1277,7 @@ class YuyuquizzesPlugin extends UserPluginBase
             'groups.*.categories.*.id' => ['nullable', 'integer'],
             'groups.*.categories.*.name' => ['required', 'string', 'max:255'],
             'groups.*.categories.*.sequence' => ['required', 'integer', 'min:1'],
+            'groups.*.categories.*.feedback_rules' => QuizResponseEvaluation::ruleValidation(),
             'groups.*.categories.*.is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -1329,6 +1398,9 @@ class YuyuquizzesPlugin extends UserPluginBase
             $quiz = YuyuQuiz::findOrFail($quiz_id);
     
             $validator = Validator::make($request->all(), [
+                'use_response_points' => ['nullable', 'boolean'],
+                'show_feedback' => ['nullable', 'boolean'],
+                'feedback_rules' => QuizResponseEvaluation::ruleValidation(),
                 'status' => [
                     'required',
                     'in:draft,published,closed',
@@ -1472,6 +1544,25 @@ class YuyuquizzesPlugin extends UserPluginBase
             $quiz->show_participant_count =
                 $request->boolean('show_participant_count');
 
+            if ($quiz->use_response_points && !$request->boolean('use_response_points')) {
+                $missing_key = $quiz->pages()->with('questions.current_revision.choices')->get()
+                    ->flatMap->questions->contains(function ($question) {
+                        $revision = $question->current_revision;
+
+                        return $revision && $revision->question_type === 'single_choice'
+                            && $revision->choices->where('is_correct', true)->count() !== 1;
+                    });
+
+                if ($missing_key) {
+                    return redirect()->back()->withInput()->withErrors([
+                        'use_response_points' => '正誤で採点するには、各単一選択問題で正解を1件指定してください。',
+                    ]);
+                }
+            }
+            $quiz->use_response_points = $request->boolean('use_response_points');
+            $quiz->show_feedback = $request->boolean('show_feedback');
+            $quiz->feedback_rules = QuizResponseEvaluation::parseRules($request->input('feedback_rules'));
+
             $quiz->show_score_distribution =
                 $request->boolean('show_score_distribution');
     
@@ -1487,6 +1578,7 @@ class YuyuquizzesPlugin extends UserPluginBase
             $quiz->updated_id = Auth::id();
     
             $quiz->save();
+            app(QuizService::class)->recalculatePerfectScore($quiz->id);
     
             /*
              * 「保存して続ける」

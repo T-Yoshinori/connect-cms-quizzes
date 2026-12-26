@@ -94,6 +94,9 @@ class YuyuQuiz extends Model
      * 属性の型変換
      */
     protected $casts = [
+        'use_response_points' => 'boolean',
+        'show_feedback' => 'boolean',
+        'feedback_rules' => 'array',
         'publish_start_at' => 'datetime',
         'publish_end_at' => 'datetime',
         'estimated_minutes' => 'integer',
