@@ -11,7 +11,7 @@ use App\Models\User\YuyuQuizzes\YuyuQuizQuestionRevision;
 use App\Models\User\YuyuQuizzes\YuyuQuizChoiceRevision;
 use App\Models\User\YuyuQuizzes\YuyuQuizCorrectAnswerRevision;
 use App\Models\User\YuyuQuizzes\YuyuQuizCategory;
-use App\Models\User\YuyuQuizzes\YuyuQuizAnswer;
+use App\Models\User\YuyuQuizzes\YuyuQuiz;
 use App\Models\User\YuyuQuizzes\YuyuQuizAttemptQuestion;
 
 /**
@@ -29,15 +29,16 @@ class QuizQuestionService
     /**
      * 問題を保存します。
      *
-     * 回答が存在しない場合:
+     * 受験で参照されていない場合:
      *   現行Revisionを更新
      *
-     * 回答が存在する場合:
+     * 受験で参照されている場合:
      *   新しいRevisionを作成し、current_revision_idを切り替え
      */
     public function saveQuestion(array $data, $question_id = null, $user_id = null)
     {
         return DB::transaction(function () use ($data, $question_id, $user_id) {
+            $quiz = YuyuQuiz::lockForUpdate()->findOrFail($data['quiz_id']);
             $page = YuyuQuizPage::lockForUpdate()->findOrFail($data['quiz_page_id']);
 
             if ((int)$page->quiz_id !== (int)$data['quiz_id']) {
@@ -86,11 +87,11 @@ class QuizQuestionService
                 : [];
 
             // A started attempt already points at this revision, even before an answer exists.
-            $has_answers = $current_revision && YuyuQuizAttemptQuestion::where(
+            $has_attempts = $current_revision && YuyuQuizAttemptQuestion::where(
                 'question_revision_id', $current_revision->id
             )->exists();
 
-            if (empty($current_revision) || $has_answers) {
+            if (empty($current_revision) || $has_attempts) {
                 $revision = new YuyuQuizQuestionRevision();
                 $revision->quiz_question_id = $question->id;
                 $revision->revision_no = $this->nextRevisionNo($question->id);
@@ -104,7 +105,8 @@ class QuizQuestionService
 
             $this->replaceChoices($revision, $data);
             $this->replaceCorrectAnswers($revision, $data);
-            $this->validateQuestionDefinition($revision);
+            $this->validateQuestionDefinition($revision, $quiz->use_response_points);
+            $this->validateResponseDefinitions($revision, $quiz->use_response_points);
             $this->replaceCategories(
                 $revision,
                 $page->quiz_id,
@@ -142,19 +144,6 @@ class QuizQuestionService
 
             return $quiz_id;
         });
-    }
-
-    private function questionHasAnswers($question_id)
-    {
-        return YuyuQuizAnswer::query()
-            ->join(
-                'yuyu_quiz_attempt_questions',
-                'yuyu_quiz_attempt_questions.id',
-                '=',
-                'yuyu_quiz_answers.quiz_attempt_question_id'
-            )
-            ->where('yuyu_quiz_attempt_questions.quiz_question_id', $question_id)
-            ->exists();
     }
 
     private function nextRevisionNo($question_id)
@@ -224,6 +213,8 @@ class QuizQuestionService
                 'label' => $label,
                 'sequence' => $index + 1,
                 'is_correct' => !empty($choice['is_correct']),
+                'response_points' => is_array($choice) ? ($choice['response_points'] ?? null) : null,
+                'response_feedback' => is_array($choice) ? ($choice['response_feedback'] ?? null) : null,
             ]);
         }
     }
@@ -262,6 +253,8 @@ class QuizQuestionService
                 'question_revision_id' => $revision->id,
                 'answer_group' => $answer_group,
                 'answer_text' => $answer_text,
+                'response_points' => is_array($answer) ? ($answer['response_points'] ?? null) : null,
+                'response_feedback' => is_array($answer) ? ($answer['response_feedback'] ?? null) : null,
                 'sequence' => $sequence,
             ]);
         }
@@ -320,8 +313,34 @@ class QuizQuestionService
         $revision->categories()->sync($category_ids);
     }
 
+    private function validateResponseDefinitions(YuyuQuizQuestionRevision $revision, bool $use_response_points): void
+    {
+        $responses = QuizResponseEvaluation::responses($revision);
+        if ($use_response_points && $responses->contains(fn ($response) => $response->response_points === null)) {
+            throw ValidationException::withMessages([
+                'points' => '回答ごとの点数を入力してください。0点の場合は0を入力してください。',
+            ]);
+        }
+        if ($revision->question_type !== 'word') {
+            return;
+        }
+
+        $seen = [];
+        foreach ($responses as $response) {
+            $text = QuizResponseEvaluation::normalizeText($response->answer_text, $revision->normalization_options);
+            $definition = [$response->response_points, $response->response_feedback];
+            if (isset($seen[$text]) && $seen[$text] !== $definition) {
+                throw ValidationException::withMessages([
+                    'correct_answers' => '照合結果が同じ回答候補には、同じ点数と所見を設定してください。',
+                ]);
+            }
+            $seen[$text] = $definition;
+        }
+    }
+
     private function validateQuestionDefinition(
-        YuyuQuizQuestionRevision $revision
+        YuyuQuizQuestionRevision $revision,
+        bool $use_response_points
     ) {
         if (in_array($revision->question_type, [
             'single_choice',
@@ -336,7 +355,7 @@ class QuizQuestionService
                 ]);
             }
 
-            if ($revision->question_type === 'single_choice' && $correct_count !== 1) {
+            if ($revision->question_type === 'single_choice' && !$use_response_points && $correct_count !== 1) {
                 throw ValidationException::withMessages([
                     'choices' => '単一選択問題では、正解を1件だけ指定してください。',
                 ]);

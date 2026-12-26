@@ -135,6 +135,13 @@
                                                 </label>
                                             </div>
                                         </div>
+                                        <div class="form-group col-12">
+                                            <label class="w-100">このカテゴリーの得点別所見
+                                                <textarea class="form-control" rows="5"
+                                                          name="groups[{{ $group_index }}][categories][{{ $category_index }}][feedback_rules]">{{ old("groups.$group_index.categories.$category_index.feedback_rules", \App\Plugins\User\Yuyuquizzes\Services\QuizResponseEvaluation::rulesText($category->feedback_rules)) }}</textarea>
+                                            </label>
+                                            <small class="form-text text-muted">1行に1件、「下限点: 所見」の形式で入力します。</small>
+                                        </div>
                                     </div>
                                 @endforeach
                             </div>
@@ -217,6 +224,11 @@
                 <label data-field="category-active-label" class="custom-control-label">使用する</label>
             </div>
         </div>
+        <div class="form-group col-12">
+            <label class="w-100">このカテゴリーの得点別所見
+                <textarea data-field="category-feedback" rows="5" class="form-control" placeholder="5: 基本を理解できています。"></textarea>
+            </label>
+        </div>
     </div>
 </template>
 
@@ -235,6 +247,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const activeId = 'category-active-' + groupIndex + '-' + categoryIndex;
 
         row.querySelector('[data-field="category-name"]').name = prefix + '[name]';
+        const feedback = row.querySelector('[data-field="category-feedback"]');
+        if (feedback) feedback.name = prefix + '[feedback_rules]';
         row.querySelector('[data-field="category-sequence"]').name = prefix + '[sequence]';
         row.querySelector('[data-field="category-sequence"]').value = categoryIndex + 1;
         row.querySelector('[data-field="category-active"]').name = prefix + '[is_active]';

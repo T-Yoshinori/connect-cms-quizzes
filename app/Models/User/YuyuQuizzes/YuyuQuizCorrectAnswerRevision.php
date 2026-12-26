@@ -10,6 +10,7 @@ class YuyuQuizCorrectAnswerRevision extends Model
     protected $guarded = ['id'];
 
     protected $casts = [
+        'response_points' => 'decimal:2',
         'answer_group' => 'integer',
         'sequence' => 'integer',
     ];
